@@ -6,7 +6,8 @@ a recicladores de oficio e indicadores de impacto ambiental. Basada en la propue
 - **Backend:** Node.js + Express, autenticación JWT, documentación REST con **Swagger/OpenAPI**.
 - **Frontend:** **React** (Vite) con **Hooks** (`useState`, `useEffect`, `useReducer`, `useContext`), **Context API**,
   **Axios** y **React Router**.
-- Datos en memoria (fines académicos). En producción se reemplaza por PostgreSQL + PostGIS (ver documento).
+- **Base de datos:** **PostgreSQL** (4 tablas: usuarios, materiales, solicitudes y pesajes), creadas al iniciar la API.
+- **Manejo de errores** centralizado en `backend/src/errores.js`.
 
 ## Estructura
 
@@ -18,7 +19,8 @@ ecocirculo/
 
 ## Ejecución local
 
-Requiere Node.js 18 o superior.
+Requiere Node.js 18 o superior y una base PostgreSQL (local o en [Neon](https://neon.tech)).
+Pon su cadena de conexión en `DATABASE_URL` dentro de `backend/.env`.
 
 ```bash
 # 1) Backend
@@ -58,6 +60,6 @@ npm run dev          # http://localhost:5173
 ## Despliegue
 
 - **Backend (Render):** Web Service, *Root Directory* `backend`, Build `npm install`, Start `npm start`.
-  Variables: `JWT_SECRET`, `CORS_ORIGIN` (URL del frontend).
+  Variables: `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN` (URL del frontend).
 - **Frontend (Vercel):** *Root Directory* `frontend`, framework Vite. Variable: `VITE_API_URL` (URL del backend).
   El archivo `vercel.json` redirige todas las rutas a `index.html` para que React Router funcione.

@@ -3,7 +3,7 @@ import axios from "axios";
 // Instancia única de Axios con la URL base de la API
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000",
-  timeout: 10000,
+  timeout: 60000, // el plan gratuito de Render puede tardar en despertar
 });
 
 // Interceptor de petición: agrega el token JWT guardado en cada llamada

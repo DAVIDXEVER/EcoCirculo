@@ -1,40 +1,72 @@
-// Almacén de datos en memoria (para fines académicos).
-// En producción se reemplaza por PostgreSQL + PostGIS, como se plantea en la Entrega 1.
+// Conexión a PostgreSQL, creación de tablas y datos iniciales.
+import pg from "pg";
 import bcrypt from "bcryptjs";
 
-const hash = (p) => bcrypt.hashSync(p, 8);
+// NUMERIC llega como texto desde PostgreSQL: se convierte a número
+pg.types.setTypeParser(1700, Number);
 
-export const db = {
-  usuarios: [
-    { id: 1, nombre: "Laura Gómez", email: "generador@eco.co", password: hash("Eco12345"), rol: "generador" },
-    { id: 2, nombre: "Carlos Pérez", email: "reciclador@eco.co", password: hash("Eco12345"), rol: "reciclador" },
-    { id: 3, nombre: "Administrador EcoCírculo", email: "admin@eco.co", password: hash("Eco12345"), rol: "admin" },
-  ],
-  // Precio por kilogramo (COP) vigente para cada material
-  materiales: [
-    { id: 1, nombre: "Cartón", precioKg: 450, factorCO2: 0.9 },
-    { id: 2, nombre: "Papel", precioKg: 500, factorCO2: 1.1 },
-    { id: 3, nombre: "Plástico PET", precioKg: 900, factorCO2: 1.5 },
-    { id: 4, nombre: "Vidrio", precioKg: 150, factorCO2: 0.3 },
-    { id: 5, nombre: "Metal", precioKg: 1200, factorCO2: 4.0 },
-  ],
-  // estados: pendiente -> asignada -> en_camino -> recogida -> completada | cancelada
-  solicitudes: [
-    {
-      id: 1,
-      generadorId: 1,
-      direccion: "Cra 7 # 45-10, Chapinero, Bogotá",
-      localidad: "Chapinero",
-      materialId: 3,
-      pesoEstimadoKg: 12,
-      fechaProgramada: "2026-12-03",
-      estado: "pendiente",
-      recicladorId: null,
-    },
-  ],
-  pesajes: [],
-  seq: { usuarios: 4, solicitudes: 2, pesajes: 1 },
-};
+if (!process.env.DATABASE_URL) throw new Error("Falta la variable de entorno DATABASE_URL");
 
-export const ESTADOS = ["pendiente", "asignada", "en_camino", "recogida", "completada", "cancelada"];
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+// Sin este manejador, una conexión inactiva que se cae detendría el servidor
+pool.on("error", (e) => console.error("Error en la conexión a la base de datos:", e.message));
+
+export const query = async (sql, params) => (await pool.query(sql, params)).rows;
+
 export const LOCALIDADES_COBERTURA = ["Chapinero", "Usaquén", "Suba", "Teusaquillo", "Kennedy", "Fontibón", "Engativá"];
+
+const ESQUEMA = `
+CREATE TABLE IF NOT EXISTS usuarios (
+  id       SERIAL PRIMARY KEY,
+  nombre   TEXT NOT NULL,
+  email    TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL,
+  rol      TEXT NOT NULL CHECK (rol IN ('generador','reciclador','admin'))
+);
+CREATE TABLE IF NOT EXISTS materiales (
+  id        INTEGER PRIMARY KEY,
+  nombre    TEXT NOT NULL UNIQUE,
+  precio_kg NUMERIC(10,2) NOT NULL CHECK (precio_kg > 0),
+  factor_co2 NUMERIC(6,2) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS solicitudes (
+  id               SERIAL PRIMARY KEY,
+  generador_id     INTEGER NOT NULL REFERENCES usuarios(id),
+  reciclador_id    INTEGER REFERENCES usuarios(id),
+  material_id      INTEGER NOT NULL REFERENCES materiales(id),
+  direccion        TEXT NOT NULL,
+  localidad        TEXT NOT NULL,
+  peso_estimado_kg NUMERIC(10,2) NOT NULL CHECK (peso_estimado_kg > 0),
+  fecha_programada DATE,
+  estado           TEXT NOT NULL DEFAULT 'pendiente'
+    CHECK (estado IN ('pendiente','asignada','en_camino','recogida','completada','cancelada'))
+);
+CREATE TABLE IF NOT EXISTS pesajes (
+  id              SERIAL PRIMARY KEY,
+  solicitud_id    INTEGER NOT NULL UNIQUE REFERENCES solicitudes(id),
+  reciclador_id   INTEGER NOT NULL REFERENCES usuarios(id),
+  peso_kg         NUMERIC(10,2) NOT NULL CHECK (peso_kg > 0),
+  precio_kg       NUMERIC(10,2) NOT NULL,
+  valor_liquidado NUMERIC(14,2) NOT NULL,
+  fecha           TIMESTAMPTZ NOT NULL DEFAULT now()
+);`;
+
+export async function iniciarDb() {
+  await pool.query(ESQUEMA);
+
+  await pool.query(`INSERT INTO materiales (id, nombre, precio_kg, factor_co2) VALUES
+    (1,'Cartón',450,0.9), (2,'Papel',500,1.1), (3,'Plástico PET',900,1.5),
+    (4,'Vidrio',150,0.3), (5,'Metal',1200,4.0)
+    ON CONFLICT (id) DO NOTHING`);
+
+  // Usuarios de demostración
+  const clave = bcrypt.hashSync("Eco12345", 8);
+  await pool.query(
+    `INSERT INTO usuarios (nombre, email, password, rol) VALUES
+      ('Laura Gómez','generador@eco.co',$1,'generador'),
+      ('Carlos Pérez','reciclador@eco.co',$1,'reciclador'),
+      ('Administrador EcoCírculo','admin@eco.co',$1,'admin')
+      ON CONFLICT (email) DO NOTHING`,
+    [clave]
+  );
+}

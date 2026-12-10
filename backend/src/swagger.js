@@ -13,13 +13,14 @@ export const openapi = {
     description:
       "API REST para gestionar solicitudes de recolección, pesajes, liquidación a recicladores e indicadores de impacto.",
   },
-  servers: [{ url: "http://localhost:4000", description: "Desarrollo local" }],
+  servers: [{ url: "/", description: "Este servidor" }],
   tags: [
     { name: "Autenticación" },
     { name: "Solicitudes" },
     { name: "Pesajes" },
     { name: "Materiales" },
     { name: "Impacto" },
+    { name: "Estado" },
   ],
   components: {
     securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
@@ -110,6 +111,9 @@ export const openapi = {
     },
   },
   paths: {
+    "/api/salud": {
+      get: { tags: ["Estado"], summary: "Verificar la API y la base de datos", responses: { 200: { description: "Servicio disponible" }, 500: { description: "Sin conexión a la base de datos" } } },
+    },
     "/api/auth/registro": {
       post: {
         tags: ["Autenticación"],
